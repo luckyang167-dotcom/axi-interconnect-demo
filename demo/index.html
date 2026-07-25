@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interactive architecture demo for a 3×3 AXI interconnect.">
+  <title>AXI Interconnect · Architecture Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#top" aria-label="AXI Interconnect home">
+      <span class="brand-mark">AXI</span>
+      <span>Interconnect Lab</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#architecture">架构</a>
+      <a href="#decoder">路由演示</a>
+      <a href="#verification">验证</a>
+      <a href="#implementation">后端</a>
+    </nav>
+    <a class="header-cta" href="https://github.com/luckyang167-dotcom/axi-interconnect-demo/blob/main/docs/ARCHITECTURE.md">Architecture Doc</a>
+  </header>
+
+  <main id="top">
+    <section class="hero section-shell">
+      <div class="hero-copy reveal">
+        <p class="eyebrow">CICC DIGITAL IC DESIGN · 45 NM</p>
+        <h1>让 AXI 事务<br><span>有序地穿过复杂性</span></h1>
+        <p class="hero-lead">一个面向高并发片上通信的 3×3 AXI Crossbar：支持 Outstanding、乱序响应、交织传输、4-KB 边界处理与动态仲裁。</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#decoder">体验地址译码</a>
+          <a class="button button-ghost" href="https://github.com/luckyang167-dotcom/axi-interconnect-demo">查看源代码说明</a>
+        </div>
+        <dl class="hero-stats" aria-label="Key project metrics">
+          <div><dt>3 × 3</dt><dd>Master / Slave</dd></div>
+          <div><dt>5</dt><dd>Independent channels</dd></div>
+          <div><dt>4</dt><dd>Outstanding entries</dd></div>
+        </dl>
+      </div>
+
+      <div class="hero-visual reveal" aria-label="Animated AXI topology">
+        <div class="visual-label">LIVE TOPOLOGY</div>
+        <div class="topology">
+          <div class="endpoint-column masters">
+            <div class="endpoint active">M0<span>CPU</span></div>
+            <div class="endpoint">M1<span>DMA</span></div>
+            <div class="endpoint">M2<span>ACC</span></div>
+          </div>
+          <div class="bus-field" aria-hidden="true">
+            <i class="lane lane-1"></i><i class="lane lane-2"></i><i class="lane lane-3"></i>
+            <i class="packet packet-1"></i><i class="packet packet-2"></i><i class="packet packet-3"></i>
+            <div class="crossbar-chip"><b>3×3</b><span>CROSSBAR</span></div>
+          </div>
+          <div class="endpoint-column slaves">
+            <div class="endpoint active">S0<span>0x1000</span></div>
+            <div class="endpoint">S1<span>0x2000</span></div>
+            <div class="endpoint">S2<span>0x3000</span></div>
+          </div>
+        </div>
+        <div class="channel-strip"><span>AW</span><span>W</span><span>B</span><span>AR</span><span>R</span></div>
+      </div>
+    </section>
+
+    <section class="signal-band" aria-label="Feature summary">
+      <div>ROUND ROBIN / FIXED PRIORITY</div><div>4-KB SPLIT</div><div>APB CONFIG</div><div>AXI → AHB</div><div>UVM 1.2</div>
+    </section>
+
+    <section id="architecture" class="content-section section-shell">
+      <div class="section-heading reveal">
+        <p class="eyebrow">01 · ARCHITECTURE</p>
+        <h2>从协议通道到可综合结构</h2>
+        <p>顶层将边界处理、弹性缓冲、交叉开关、顺序控制和配置平面组合成一条清晰的数据路径。</p>
+      </div>
+
+      <div class="flow-card reveal">
+        <div class="flow-step"><span>01</span><b>AXI Masters</b><small>3 initiators</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step"><span>02</span><b>4-KB Guard</b><small>burst split</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step"><span>03</span><b>Elastic FIFO</b><small>depth = 4</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step featured"><span>04</span><b>Crossbar</b><small>decode + arbitrate</small></div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-step"><span>05</span><b>AXI Slaves</b><small>3 targets</small></div>
+      </div>
+
+      <div class="module-grid">
+        <article class="module-card reveal"><span class="module-index">A</span><h3>Request Plane</h3><p><code>axi_m2s_m3</code> 面向每个 Slave 聚合三个 Master 的 AW/W/AR 请求，完成地址译码与竞争仲裁。</p></article>
+        <article class="module-card reveal"><span class="module-index">B</span><h3>Response Plane</h3><p><code>axi_s2m_s3</code> 面向每个 Master 汇聚 Slave 的 B/R 响应，并依据复合 SID 恢复原始路由。</p></article>
+        <article class="module-card reveal"><span class="module-index">C</span><h3>Ordering Plane</h3><p><code>sid_buffer</code> 与 <code>reorder</code> 跟踪在途事务，约束交织与乱序场景下的响应接收。</p></article>
+        <article class="module-card reveal"><span class="module-index">D</span><h3>Control Plane</h3><p>APB 寄存器提供错误状态、在途计数、仲裁模式和 Slave 使能控制，基地址为 <code>0x5000_0000</code>。</p></article>
+      </div>
+    </section>
+
+    <section id="decoder" class="decoder-section">
+      <div class="section-shell decoder-grid">
+        <div class="section-heading reveal">
+          <p class="eyebrow">02 · INTERACTIVE ROUTING</p>
+          <h2>输入地址，观察事务去向</h2>
+          <p>参考实现为每个 Slave 分配 4-KB 地址窗口。非法地址或被关闭的窗口会进入 Default Slave，并返回错误响应。</p>
+          <form id="route-form" class="route-form">
+            <label for="master-select">Master</label>
+            <select id="master-select"><option>M0</option><option>M1</option><option>M2</option></select>
+            <label for="address-input">AXI address</label>
+            <div class="address-row">
+              <input id="address-input" value="0x000020A4" inputmode="text" spellcheck="false" aria-describedby="address-help">
+              <button class="button button-primary" type="submit">Route</button>
+            </div>
+            <small id="address-help">Try 0x1000, 0x2400, 0x3FFC, or 0x9000.</small>
+          </form>
+          <div id="route-result" class="route-result" aria-live="polite">
+            <span class="result-led"></span><div><small>SELECTED PATH</small><strong>M0 → S1</strong><p>Address is inside 0x2000–0x2FFF.</p></div>
+          </div>
+        </div>
+
+        <div class="decoder-map reveal" aria-label="Address decoder map">
+          <div class="decoder-master" id="decoder-master"><span>M0</span><small>0x000020A4</small></div>
+          <div class="decoder-lines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div class="decoder-targets">
+            <div class="target" data-target="S0"><span>S0</span><b>0x1000</b><small>– 0x1FFF</small></div>
+            <div class="target selected" data-target="S1"><span>S1</span><b>0x2000</b><small>– 0x2FFF</small></div>
+            <div class="target" data-target="S2"><span>S2</span><b>0x3000</b><small>– 0x3FFF</small></div>
+            <div class="target default" data-target="DEFAULT"><span>ERR</span><b>DEFAULT</b><small>DECERR</small></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="content-section section-shell channels-section">
+      <div class="section-heading reveal">
+        <p class="eyebrow">03 · TRANSACTION FLOW</p>
+        <h2>读写路径彼此独立，又共享路由规则</h2>
+      </div>
+      <div class="channel-tabs reveal" role="tablist" aria-label="Transaction type">
+        <button class="channel-tab active" data-flow="read" role="tab" aria-selected="true">Read Path</button>
+        <button class="channel-tab" data-flow="write" role="tab" aria-selected="false">Write Path</button>
+      </div>
+      <div id="channel-flow" class="channel-flow reveal">
+        <div class="channel-node request"><b>AR</b><span>Address request</span></div><i>→</i>
+        <div class="channel-node"><b>Decode</b><span>Target select</span></div><i>→</i>
+        <div class="channel-node"><b>Arbitrate</b><span>Master grant</span></div><i>→</i>
+        <div class="channel-node response"><b>R</b><span>Data response</span></div><i>→</i>
+        <div class="channel-node"><b>Reorder</b><span>SID check</span></div>
+      </div>
+    </section>
+
+    <section id="verification" class="media-section">
+      <div class="section-shell">
+        <div class="section-heading light reveal">
+          <p class="eyebrow">04 · VERIFICATION</p>
+          <h2>从单事务到并发压力场景</h2>
+          <p>UVM 环境通过虚拟序列协调多个 Master，scoreboard 检查端到端数据，subscriber 收集功能覆盖率，SVA 约束 AXI 握手。</p>
+        </div>
+        <div class="verification-layout">
+          <figure class="deck-figure reveal"><img src="assets/uvm-architecture.png" alt="UVM verification architecture from the project presentation"><figcaption>UVM environment and verification flow</figcaption></figure>
+          <div class="metric-stack reveal">
+            <div class="metric"><strong>97.72%</strong><span>Code coverage</span></div>
+            <div class="metric"><strong>97.59%</strong><span>Functional coverage</span></div>
+            <div class="test-tags"><span>Outstanding</span><span>Out-of-order</span><span>Interleaving</span><span>INCR burst</span><span>4-KB crossing</span><span>Default slave</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="implementation" class="content-section section-shell">
+      <div class="section-heading reveal">
+        <p class="eyebrow">05 · PHYSICAL IMPLEMENTATION</p>
+        <h2>从 RTL 走到 Nangate45 版图</h2>
+        <p>公开整理版保留综合、Floorplan、Placement、CTS、Routing、Extraction、DRC 与 LVS 脚本，完整 PDK 和生成结果按体积与可移植性要求排除。</p>
+      </div>
+      <div class="ppa-grid reveal">
+        <div><small>AREA</small><strong>0.11</strong><span>mm²</span></div>
+        <div><small>FMAX</small><strong>464.68</strong><span>MHz</span></div>
+        <div><small>POWER</small><strong>50.4</strong><span>mW · 0.1 toggle</span></div>
+      </div>
+      <div class="implementation-grid">
+        <figure class="layout-card reveal"><img src="assets/layout-result.png" alt="Post-layout GDS result from the project presentation"><figcaption><b>Post-layout view</b><span>Nangate45 / FreePDK45</span></figcaption></figure>
+        <ol class="stage-list reveal">
+          <li><span>01</span><div><b>Synthesis</b><small>Yosys · mapped netlist</small></div></li>
+          <li><span>02</span><div><b>Floorplan & PDN</b><small>50% utilization target</small></div></li>
+          <li><span>03</span><div><b>Placement & CTS</b><small>Timing-driven optimization</small></div></li>
+          <li><span>04</span><div><b>Route & Signoff</b><small>GDS · extraction · DRC/LVS</small></div></li>
+        </ol>
+      </div>
+      <p class="metric-note">* PPA and coverage values are reproduced from the supplied project presentation and depend on its original constraints and workload.</p>
+    </section>
+
+    <section class="gallery-section">
+      <div class="section-shell">
+        <div class="section-heading reveal"><p class="eyebrow">PROJECT DECK</p><h2>关键设计页面</h2></div>
+        <div class="gallery-grid">
+          <button class="gallery-item reveal" data-image="assets/system-overview.png"><img src="assets/system-overview.png" alt="Project system overview slide"><span>System overview</span></button>
+          <button class="gallery-item reveal" data-image="assets/data-flow.png"><img src="assets/data-flow.png" alt="Detailed AXI data flow slide"><span>Detailed data flow</span></button>
+          <button class="gallery-item reveal" data-image="assets/exception-handling.png"><img src="assets/exception-handling.png" alt="4-KB and illegal address handling slide"><span>Exception handling</span></button>
+          <button class="gallery-item reveal" data-image="assets/coverage-results.png"><img src="assets/coverage-results.png" alt="Coverage results slide"><span>Coverage results</span></button>
+          <button class="gallery-item reveal" data-image="assets/ppa-results.png"><img src="assets/ppa-results.png" alt="PPA results slide"><span>PPA results</span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer><div><b>AXI Interconnect Lab</b><span>RTL · UVM · Physical Design</span></div><p>Built from the CICC project source and presentation.</p></footer>
+
+  <dialog id="image-dialog"><button id="dialog-close" aria-label="Close image">×</button><img src="" alt="Expanded project slide"></dialog>
+  <script src="script.js"></script>
+</body>
+</html>

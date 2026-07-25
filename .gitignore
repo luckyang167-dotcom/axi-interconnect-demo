@@ -1,0 +1,31 @@
+# Simulation outputs
+simv*
+csrc/
+*.daidir/
+*.fsdb
+*.vcd
+*.vpd
+*.log
+*.key
+verdiLog/
+DVEfiles/
+urgReport/
+*.vdb/
+
+# Generator outputs
+generators/axi/obj/
+generators/axi/gen_amba_axi
+generators/axi/*.v
+
+# Physical implementation outputs
+backend/results/
+*.odb
+*.def
+*.gds
+*.spef
+
+# Local tooling
+.DS_Store
+.vscode/
+__pycache__/
+*.pyc
