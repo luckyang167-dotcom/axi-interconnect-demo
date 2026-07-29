@@ -832,11 +832,13 @@ task Sx_clr_bresp(
     end
 endtask
 
-initial  begin
+`ifdef FSDB
+initial begin
     $fsdbDumpfile("axi_interconnect.fsdb");
     $fsdbDumpvars(0, axi_interconnect_tb, "+mda");
     $fsdbDumpMDA();
-end           
+end
+`endif
 
 initial begin
     wait(rstn);
@@ -849,6 +851,11 @@ initial begin
     end
 end                   
 initial begin
+    pwrite  = 1'b0;
+    psel    = 1'b0;
+    penable = 1'b0;
+    paddr   = '0;
+    pwdata  = '0;
     for (i = 0; i < 3; i = i + 1) begin
         M_AXI_ARID[i]    = 0;
         M_AXI_ARADDR[i]  = 0;

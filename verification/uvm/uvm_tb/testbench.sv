@@ -227,9 +227,11 @@ always #2 clk = ~clk;
     //$dumpfile("dump.vcd");
     //$dumpvars;
     ///*
+`ifdef FSDB
     $fsdbDumpfile("dump.fsdb");
     $fsdbDumpvars(0, top, "+mda");
     $fsdbDumpMDA();
+`endif
     
 
     uvm_config_db#(virtual axi_intf #(32, 3))::set(uvm_root::get(), "*", "intf", intf);

@@ -61,6 +61,7 @@ rr_fixed_arbiter u_arbiter_r(
 .clk          (AXI_CLK      ),
 .rst_n        (AXI_RSTn     ),
 .arbiter_type (arbiter_type ),
+.accepted     (RGRANT & RVALID & RREADY),
 .req          (RREQ         ),
 .sel          (r_sel       ) 
 );
@@ -111,6 +112,7 @@ rr_fixed_arbiter u_arbiter_b(
 .clk          (AXI_CLK      ),
 .rst_n        (AXI_RSTn     ),
 .arbiter_type (arbiter_type ),
+.accepted     (BGRANT & BVALID & BREADY),
 .req          (BREQ         ),
 .sel          (b_sel       ) 
 );

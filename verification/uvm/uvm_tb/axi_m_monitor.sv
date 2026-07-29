@@ -7,11 +7,9 @@ class axi_m_monitor#(int WIDTH=32,SIZE=3) extends uvm_monitor;//#(axi_transactio
     virtual axi_intf#(WIDTH,SIZE) intf;
     uvm_analysis_port#(axi_transaction#(WIDTH,SIZE)) mon2sb_port1;
     uvm_analysis_port#(axi_transaction#(WIDTH,SIZE)) mon2sb_port2;
-    axi_transaction#(WIDTH,SIZE) w_tx;
-      
+
     function new(string name, uvm_component parent);
         super.new(name, parent);
-        w_tx = new(); 
         mon2sb_port1 = new("mon2sb_port1",this);
 		mon2sb_port2 = new("mon2sb_port2",this);
     endfunction
@@ -30,36 +28,41 @@ class axi_m_monitor#(int WIDTH=32,SIZE=3) extends uvm_monitor;//#(axi_transactio
     endtask
     
 task collect_trans();
+		fork
+			collect_read_data();
+			collect_write_data();
+		join
+endtask
 
+task collect_read_data();
+	axi_transaction#(WIDTH,SIZE) tx;
 	forever begin
-		@(posedge intf.clk iff (intf.M_RREADY[0] && intf.M_RVALID[0]) || 
-		(intf.M_RREADY[1] && intf.M_RVALID[1]) || (intf.M_RREADY[2] && intf.M_RVALID[2]) )
-
-		w_tx.M_RID = intf.M_RID;
-		w_tx.M_RDATA = intf.M_RDATA;
-		w_tx.M_RRESP = intf.M_RRESP;
-		w_tx.M_RLAST = intf.M_RLAST;		
-		mon2sb_port2.write(w_tx);
-		$display("Mon M2_rdata: %d", w_tx.M_RDATA[2]);
-		$display("Mon M1_rdata: %d", w_tx.M_RDATA[1]);
-		$display("Mon M0_rdata: %d", w_tx.M_RDATA[0]);
+		@(posedge intf.clk iff (intf.M_RREADY[0] && intf.M_RVALID[0]) ||
+		 (intf.M_RREADY[1] && intf.M_RVALID[1]) ||
+		 (intf.M_RREADY[2] && intf.M_RVALID[2]));
+		tx = axi_transaction#(WIDTH,SIZE)::type_id::create("read_tx");
+		tx.M_RID = intf.M_RID;
+		tx.M_RDATA = intf.M_RDATA;
+		tx.M_RRESP = intf.M_RRESP;
+		tx.M_RLAST = intf.M_RLAST;
+		mon2sb_port2.write(tx);
 	end
+endtask
 
+task collect_write_data();
+	axi_transaction#(WIDTH,SIZE) tx;
 	forever begin
-	@(posedge intf.clk iff (intf.S_WREADY[0] && intf.S_WVALID[0]) ||
-	 (intf.S_WREADY[1] && intf.S_WVALID[1]) || (intf.S_WREADY[2] && intf.S_WVALID[2])  )
-
-		w_tx.S_WID = intf.S_WID;
-		w_tx.S_WDATA = intf.S_WDATA;
-		w_tx.S_WSTRB = intf.S_WSTRB;
-		w_tx.S_WLAST = intf.S_WLAST;
-		w_tx.S_AWADDR = intf.S_AWADDR;		
-		mon2sb_port1.write(w_tx);
-		$display("Mon S2_wdata: %d", w_tx.S_WDATA[2]);
-		$display("Mon S1_wdata: %d", w_tx.S_WDATA[1]);
-		$display("Mon S0_wdata: %d", w_tx.S_WDATA[0]);
-  	end
-  
+		@(posedge intf.clk iff (intf.S_WREADY[0] && intf.S_WVALID[0]) ||
+		 (intf.S_WREADY[1] && intf.S_WVALID[1]) ||
+		 (intf.S_WREADY[2] && intf.S_WVALID[2]));
+		tx = axi_transaction#(WIDTH,SIZE)::type_id::create("write_tx");
+		tx.S_WID = intf.S_WID;
+		tx.S_WDATA = intf.S_WDATA;
+		tx.S_WSTRB = intf.S_WSTRB;
+		tx.S_WLAST = intf.S_WLAST;
+		tx.S_AWADDR = intf.S_AWADDR;
+		mon2sb_port1.write(tx);
+	end
 endtask
      
 endclass

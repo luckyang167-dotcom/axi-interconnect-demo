@@ -63,7 +63,7 @@
     </section>
 
     <section class="signal-band" aria-label="Feature summary">
-      <div>ROUND ROBIN / FIXED PRIORITY</div><div>4-KB SPLIT</div><div>APB CONFIG</div><div>AXI → AHB</div><div>UVM 1.2</div>
+      <div>ROUND ROBIN / FIXED PRIORITY</div><div>4-KB GUARD</div><div>APB CONFIG</div><div>AXI → AHB</div><div>UVM 1.2</div>
     </section>
 
     <section id="architecture" class="content-section section-shell">
@@ -76,7 +76,7 @@
       <div class="flow-card reveal">
         <div class="flow-step"><span>01</span><b>AXI Masters</b><small>3 initiators</small></div>
         <div class="flow-arrow">→</div>
-        <div class="flow-step"><span>02</span><b>4-KB Guard</b><small>burst split</small></div>
+        <div class="flow-step"><span>02</span><b>4-KB Guard</b><small>DECERR redirect</small></div>
         <div class="flow-arrow">→</div>
         <div class="flow-step"><span>03</span><b>Elastic FIFO</b><small>depth = 4</small></div>
         <div class="flow-arrow">→</div>
@@ -150,7 +150,7 @@
         <div class="section-heading light reveal">
           <p class="eyebrow">04 · VERIFICATION</p>
           <h2>从单事务到并发压力场景</h2>
-          <p>UVM 环境通过虚拟序列协调多个 Master，scoreboard 检查端到端数据，subscriber 收集功能覆盖率，SVA 约束 AXI 握手。</p>
+          <p>公开可复现回归使用 Icarus/Verilator 自检仲裁、4-KB 保护、SID 跟踪与 APB 寄存器；仓库同时保留原始 UVM 1.2 环境作为历史参考。</p>
         </div>
         <div class="verification-layout">
           <figure class="deck-figure reveal"><img src="assets/uvm-architecture.png" alt="UVM verification architecture from the project presentation"><figcaption>UVM environment and verification flow</figcaption></figure>

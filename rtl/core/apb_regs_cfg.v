@@ -100,21 +100,21 @@ wire            apb_wr_en;
 wire            apb_rd_en;
 
 assign reg_wr = psel & pwrite & penable;
-assign reg_rd = psel & (~pwrite) & (~penable);
-assign decode_err_reg_wr = (paddr == 32'h50000000 + 8'h00) & reg_wr;
-assign decode_err_reg_rd = (paddr == 32'h50000000 + 8'h00) & reg_rd;
-assign aw_sid_buffer_wr = (paddr == 32'h50000000 + 8'h04) & reg_wr;
-assign aw_sid_buffer_rd = (paddr == 32'h50000000 + 8'h04) & reg_rd;
-assign ar_sid_buffer_wr = (paddr == 32'h50000000 + 8'h08) & reg_wr;
-assign ar_sid_buffer_rd = (paddr == 32'h50000000 + 8'h08) & reg_rd;
-assign aw_transation_count_wr = (paddr == 32'h50000000 + 8'h0c) & reg_wr;
-assign aw_transation_count_rd = (paddr == 32'h50000000 + 8'h0c) & reg_rd;
-assign ar_transation_count_wr = (paddr == 32'h50000000 + 8'h10) & reg_wr;
-assign ar_transation_count_rd = (paddr == 32'h50000000 + 8'h10) & reg_rd;
-assign arbiter_type_wr = (paddr == 32'h50000000 + 8'h14) & reg_wr;
-assign arbiter_type_rd = (paddr == 32'h50000000 + 8'h14) & reg_rd;
-assign slaver_en_wr = (paddr == 32'h50000000 + 8'h18) & reg_wr;
-assign slaver_en_rd = (paddr == 32'h50000000 + 8'h18) & reg_rd;
+assign reg_rd = psel & (~pwrite) & penable;
+assign decode_err_reg_wr = (paddr == 32'h50000000) & reg_wr;
+assign decode_err_reg_rd = (paddr == 32'h50000000) & reg_rd;
+assign aw_sid_buffer_wr = (paddr == 32'h50000004) & reg_wr;
+assign aw_sid_buffer_rd = (paddr == 32'h50000004) & reg_rd;
+assign ar_sid_buffer_wr = (paddr == 32'h50000008) & reg_wr;
+assign ar_sid_buffer_rd = (paddr == 32'h50000008) & reg_rd;
+assign aw_transation_count_wr = (paddr == 32'h5000000c) & reg_wr;
+assign aw_transation_count_rd = (paddr == 32'h5000000c) & reg_rd;
+assign ar_transation_count_wr = (paddr == 32'h50000010) & reg_wr;
+assign ar_transation_count_rd = (paddr == 32'h50000010) & reg_rd;
+assign arbiter_type_wr = (paddr == 32'h50000014) & reg_wr;
+assign arbiter_type_rd = (paddr == 32'h50000014) & reg_rd;
+assign slaver_en_wr = (paddr == 32'h50000018) & reg_wr;
+assign slaver_en_rd = (paddr == 32'h50000018) & reg_rd;
 assign apb_wr_en = decode_err_reg_wr | aw_sid_buffer_wr | ar_sid_buffer_wr | aw_transation_count_wr | ar_transation_count_wr | arbiter_type_wr | slaver_en_wr;
 assign apb_rd_en = decode_err_reg_rd | aw_sid_buffer_rd | ar_sid_buffer_rd | aw_transation_count_rd | ar_transation_count_rd | arbiter_type_rd | slaver_en_rd;
 
@@ -134,11 +134,11 @@ assign AR_SID_BUFFER[7:0] = ar_sid_buffer0;
 assign AW_TRANSATION_COUNT[31:0] = aw_transation_count;
 assign AR_TRANSATION_COUNT[31:0] = ar_transation_count;
 assign ARBITER_TYPE[31:1] = 31'b0;
-assign ARBITER_TYPE[0] = 1'b0;
+assign ARBITER_TYPE[0] = arbiter_type;
 assign SLAVER_EN[31:3] = 29'b0;
-assign SLAVER_EN[2] = 1'b1;
-assign SLAVER_EN[1] = 1'b1;
-assign SLAVER_EN[0] = 1'b1;
+assign SLAVER_EN[2] = slaver2_en;
+assign SLAVER_EN[1] = slaver1_en;
+assign SLAVER_EN[0] = slaver0_en;
 
 //write regs
 always@(posedge clk) begin
@@ -177,21 +177,20 @@ always@(posedge clk) begin
     end
 end
 
-//read regs
-always@(posedge clk) begin
-    if(!rst_n) begin
-        prdata <= 32'b0;
-    end
-    else if (apb_rd_en) begin
+// APB read data is combinational during the access phase. With no PREADY
+// wait-state port, registering PRDATA on the completion edge would be late.
+always @(*) begin
+    prdata = 32'b0;
+    if (apb_rd_en) begin
         case(paddr)
-        32'h50000000 + 8'h00 : prdata = DECODE_ERR_REG;
-        32'h50000000 + 8'h04 : prdata = AW_SID_BUFFER;
-        32'h50000000 + 8'h08 : prdata = AR_SID_BUFFER;
-        32'h50000000 + 8'h0c : prdata = AW_TRANSATION_COUNT;
-        32'h50000000 + 8'h10 : prdata = AR_TRANSATION_COUNT;
-        32'h50000000 + 8'h14 : prdata = ARBITER_TYPE;
-        32'h50000000 + 8'h18 : prdata = SLAVER_EN ;
-        default:prdata = 32'b0;
+        32'h50000000 : prdata = DECODE_ERR_REG;
+        32'h50000004 : prdata = AW_SID_BUFFER;
+        32'h50000008 : prdata = AR_SID_BUFFER;
+        32'h5000000c : prdata = AW_TRANSATION_COUNT;
+        32'h50000010 : prdata = AR_TRANSATION_COUNT;
+        32'h50000014 : prdata = ARBITER_TYPE;
+        32'h50000018 : prdata = SLAVER_EN;
+        default: prdata = 32'b0;
         endcase
     end
 end

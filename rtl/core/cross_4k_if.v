@@ -1,235 +1,105 @@
-// INCR BURST ONLY
+// AXI transactions must not cross a 4-KB address boundary.  A crossing
+// request is redirected to the interconnect's unmapped error address so the
+// default slave returns DECERR.  The request remains a single AXI transaction;
+// splitting only AW/AR would be incorrect without also transforming W/R/B.
 module cross_4k_if #(
-      parameter W_ID   = 4           // ID width
-              , W_CID  = 4
-              , W_ADDR = 32          // address width
-              , W_LEN  = 8
-              , W_DATA = 32          // data width
-              , W_STRB = (W_DATA/8)  // data strobe width
-              , W_SID  = (W_CID+W_ID)// slave ID
+      parameter W_ID       = 4,
+      parameter W_CID      = 4,
+      parameter W_ADDR     = 32,
+      parameter W_LEN      = 8,
+      parameter W_DATA     = 32,
+      parameter W_STRB     = (W_DATA/8),
+      parameter W_SID      = (W_CID+W_ID),
+      parameter ERROR_ADDR = {W_ADDR{1'b0}}
 ) (
-      input                          clk        
-    , input                          rst_n      
+      input  wire                  clk,
+      input  wire                  rst_n,
 
-    // input
-    , input  wire    [W_ID-1 :0]     m_axi_arid    
-    , input  wire    [W_ADDR-1:0]    m_axi_araddr  
-    , input  wire    [W_LEN-1 :0]    m_axi_arlen   
-    , input  wire    [2 :0]          m_axi_arsize  
-    , input  wire    [1 :0]          m_axi_arburst 
-    , input  wire                    m_axi_arvalid 
-    , output reg                     m_axi_arready 
+      input  wire [W_ID-1:0]       m_axi_arid,
+      input  wire [W_ADDR-1:0]     m_axi_araddr,
+      input  wire [W_LEN-1:0]      m_axi_arlen,
+      input  wire [2:0]            m_axi_arsize,
+      input  wire [1:0]            m_axi_arburst,
+      input  wire                  m_axi_arvalid,
+      output wire                  m_axi_arready,
 
-    , input  wire    [W_ID-1 :0]     m_axi_awid    
-    , input  wire    [W_ADDR-1:0]    m_axi_awaddr  
-    , input  wire    [W_LEN-1 :0]    m_axi_awlen   
-    , input  wire    [2 :0]          m_axi_awsize  
-    , input  wire    [1 :0]          m_axi_awburst 
-    , input  wire                    m_axi_awvalid 
-    , output reg                     m_axi_awready 
+      input  wire [W_ID-1:0]       m_axi_awid,
+      input  wire [W_ADDR-1:0]     m_axi_awaddr,
+      input  wire [W_LEN-1:0]      m_axi_awlen,
+      input  wire [2:0]            m_axi_awsize,
+      input  wire [1:0]            m_axi_awburst,
+      input  wire                  m_axi_awvalid,
+      output wire                  m_axi_awready,
 
-    // output
-    , output  reg    [W_ID-1:0]      s_axi_arid    
-    , output  reg    [W_ADDR-1:0]    s_axi_araddr  
-    , output  reg    [W_LEN-1:0]     s_axi_arlen   
-    , output  reg    [2:0]           s_axi_arsize  
-    , output  reg    [1:0]           s_axi_arburst 
-    , output  reg                    s_axi_arvalid 
-    , input   wire                   s_axi_arready
+      output wire [W_ID-1:0]       s_axi_arid,
+      output wire [W_ADDR-1:0]     s_axi_araddr,
+      output wire [W_LEN-1:0]      s_axi_arlen,
+      output wire [2:0]            s_axi_arsize,
+      output wire [1:0]            s_axi_arburst,
+      output wire                  s_axi_arvalid,
+      input  wire                  s_axi_arready,
 
-    , output  reg    [W_ID-1:0]      s_axi_awid    
-    , output  reg    [W_ADDR-1:0]    s_axi_awaddr  
-    , output  reg    [W_LEN-1:0]     s_axi_awlen   
-    , output  reg    [2:0]           s_axi_awsize  
-    , output  reg    [1:0]           s_axi_awburst 
-    , output  reg                    s_axi_awvalid 
-    , input   wire                   s_axi_awready
-
+      output wire [W_ID-1:0]       s_axi_awid,
+      output wire [W_ADDR-1:0]     s_axi_awaddr,
+      output wire [W_LEN-1:0]      s_axi_awlen,
+      output wire [2:0]            s_axi_awsize,
+      output wire [1:0]            s_axi_awburst,
+      output wire                  s_axi_awvalid,
+      input  wire                  s_axi_awready
 );
 
-wire [W_ADDR-1 : 0]    m_araddr_end  ;
-wire [W_ADDR-1 : 0]    m_awaddr_end  ;
+wire [W_ADDR:0] ar_last_addr = burst_last_addr(
+    m_axi_araddr, m_axi_arlen, m_axi_arsize, m_axi_arburst
+);
+wire [W_ADDR:0] aw_last_addr = burst_last_addr(
+    m_axi_awaddr, m_axi_awlen, m_axi_awsize, m_axi_awburst
+);
 
-assign m_araddr_end = m_axi_araddr + (m_axi_arlen << 2); //m_axi_arlen*4, 4*8=32
-assign m_awaddr_end = m_axi_awaddr + (m_axi_awlen << 2);
+wire ar_crosses_4k = ar_last_addr[W_ADDR] ||
+                     (m_axi_araddr[W_ADDR-1:12] != ar_last_addr[W_ADDR-1:12]);
+wire aw_crosses_4k = aw_last_addr[W_ADDR] ||
+                     (m_axi_awaddr[W_ADDR-1:12] != aw_last_addr[W_ADDR-1:12]);
 
-assign ar_cross4k_flag = m_axi_araddr[12] ^ m_araddr_end[12];
-assign aw_cross4k_flag = m_axi_awaddr[12] ^ m_awaddr_end[12];
+assign s_axi_arid    = m_axi_arid;
+assign s_axi_araddr  = ar_crosses_4k ? ERROR_ADDR : m_axi_araddr;
+assign s_axi_arlen   = m_axi_arlen;
+assign s_axi_arsize  = m_axi_arsize;
+assign s_axi_arburst = m_axi_arburst;
+assign s_axi_arvalid = m_axi_arvalid;
+assign m_axi_arready = s_axi_arready;
 
-//signal for split to 2-transactions
-reg [W_ID-1:0]      trans_arid    ; 
-reg [2:0]           trans_arsize  ; 
-reg [1:0]           trans_arburst ; 
-reg [W_ADDR-1:0]    trans1_araddr ; 
-reg [W_LEN-1:0]     trans1_arlen  ; 
-reg [W_ADDR-1:0]    trans2_araddr ; 
-reg [W_LEN-1:0]     trans2_arlen  ; 
-reg                 trans_arvalid ; 
+assign s_axi_awid    = m_axi_awid;
+assign s_axi_awaddr  = aw_crosses_4k ? ERROR_ADDR : m_axi_awaddr;
+assign s_axi_awlen   = m_axi_awlen;
+assign s_axi_awsize  = m_axi_awsize;
+assign s_axi_awburst = m_axi_awburst;
+assign s_axi_awvalid = m_axi_awvalid;
+assign m_axi_awready = s_axi_awready;
 
-reg [W_ID-1:0]      trans_awid    ; 
-reg [2:0]           trans_awsize  ; 
-reg [1:0]           trans_awburst ; 
-reg [W_ADDR-1:0]    trans1_awaddr ; 
-reg [W_LEN-1:0]     trans1_awlen  ; 
-reg [W_ADDR-1:0]    trans2_awaddr ; 
-reg [W_LEN-1:0]     trans2_awlen  ; 
-reg                 trans_awvalid ; 
-reg                 aw_trans_stall;
+function [W_ADDR:0] burst_last_addr;
+    input [W_ADDR-1:0] address;
+    input [W_LEN-1:0]  length;
+    input [2:0]        size;
+    input [1:0]        burst;
+    reg   [W_ADDR:0]   beat_bytes;
+    reg   [W_ADDR:0]   burst_beats;
+    reg   [W_ADDR:0]   burst_bytes;
+    reg   [W_ADDR:0]   wrap_base;
+    begin
+        beat_bytes  = {{W_ADDR{1'b0}}, 1'b1} << size;
+        burst_beats  = {{(W_ADDR-W_LEN){1'b0}}, 1'b0, length} + 1'b1;
+        burst_bytes = beat_bytes * burst_beats;
+        wrap_base   = {1'b0, address} & ~(burst_bytes - 1'b1);
 
-always @(*) begin
-    if (m_axi_arvalid & ar_cross4k_flag) begin
-        trans_arid    = m_axi_arid   ;
-        trans_arsize  = m_axi_arsize ;
-        trans_arburst = m_axi_arburst;
-        trans1_araddr = m_axi_araddr ;
-        trans1_arlen  = ({m_axi_araddr[29:12], 12'hfff} - m_axi_araddr + 1'b1) >> 2;
-        trans2_araddr = {m_axi_araddr[29:12] + 1'b1, 12'h0};
-        trans2_arlen  = (m_araddr_end - {m_axi_araddr[29:12] + 1'b1, 12'h0} + 1'b1) >> 2;
-        trans_arvalid = m_axi_arvalid;
-    end
-    if (m_axi_awvalid & aw_cross4k_flag) begin
-        trans_awid    = m_axi_awid   ;
-        trans_awsize  = m_axi_awsize ;
-        trans_awburst = m_axi_awburst;
-        trans1_awaddr = m_axi_awaddr ;
-        trans1_awlen  = ({m_axi_awaddr[29:12], 12'hfff} - m_axi_awaddr + 1'b1) >> 2;
-        trans2_awaddr = {m_axi_awaddr[29:12] + 1'b1, 12'h0};
-        trans2_awlen  = (m_awaddr_end - {m_axi_awaddr[29:12] + 1'b1, 12'h0} + 1'b1) >> 2;
-        trans_awvalid = m_axi_awvalid;
-    end
-end
-
-reg [2:0] ST_AR_C4K, ST_AW_C4K;
-parameter IDLE   = 3'h0,
-          TRANS1 = 3'h1,
-          TRANS2 = 3'h2;
-
-//ARADDR
-always @(posedge clk) begin
-    if (!rst_n) begin
-        ST_AR_C4K <= 0;
-    end else begin
-        case (ST_AR_C4K)
-            IDLE: begin 
-                if (ar_cross4k_flag) begin
-                    ST_AR_C4K  <= TRANS1;
-                end
-            end
-            TRANS1: begin
-                if (s_axi_arready) begin
-                    ST_AR_C4K  <= TRANS2;
-                end
-            end
-            TRANS2: if (s_axi_arready) begin
-                ST_AR_C4K  <= IDLE;
-            end
+        case (burst)
+            2'b00: burst_last_addr = {1'b0, address} + beat_bytes - 1'b1;
+            2'b10: burst_last_addr = wrap_base + burst_bytes - 1'b1;
+            default: burst_last_addr = {1'b0, address} + burst_bytes - 1'b1;
         endcase
     end
-end
+endfunction
 
-always @(*) begin
-    if (ST_AR_C4K==TRANS1) begin
-        s_axi_arid    = trans_arid   ;
-        s_axi_araddr  = trans1_araddr ;
-        s_axi_arlen   = trans1_arlen  ;
-        s_axi_arsize  = trans_arsize ;
-        s_axi_arburst = trans_arburst;
-        s_axi_arvalid = trans_arvalid;
-        m_axi_arready = 0;
-    end
-    else if (ST_AR_C4K==TRANS2) begin
-        s_axi_arid    = trans_arid   ;
-        s_axi_araddr  = trans2_araddr ;
-        s_axi_arlen   = trans2_arlen  ;
-        s_axi_arsize  = trans_arsize ;
-        s_axi_arburst = trans_arburst;
-        s_axi_arvalid = trans_arvalid;
-        m_axi_arready = 1;
-    end
-    else if(ST_AR_C4K==IDLE) begin
-        if(!ar_cross4k_flag && s_axi_arready) begin
-            s_axi_arid    = m_axi_arid   ;
-            s_axi_araddr  = m_axi_araddr ;
-            s_axi_arlen   = m_axi_arlen  ;
-            s_axi_arsize  = m_axi_arsize ;
-            s_axi_arburst = m_axi_arburst;
-            s_axi_arvalid = m_axi_arvalid;
-            m_axi_arready = 1;
-        end
-        else begin
-            s_axi_arid    = 0;
-            s_axi_araddr  = 0;
-            s_axi_arlen   = 0;
-            s_axi_arsize  = 0;
-            s_axi_arburst = 0;
-            s_axi_arvalid = 0;
-            m_axi_arready = 0;
-        end
-    end
-end
-
-//AWADDR
-always @(posedge clk) begin
-    if (!rst_n) begin
-        ST_AW_C4K <= 0;
-    end else begin
-        case (ST_AW_C4K)
-            IDLE: begin 
-                if (aw_cross4k_flag) begin
-                    ST_AW_C4K  <= TRANS1;
-                end
-            end
-            TRANS1: begin
-                if (s_axi_awready) begin
-                    ST_AW_C4K  <= TRANS2;
-                end
-            end
-            TRANS2: if (s_axi_awready) begin
-                ST_AW_C4K  <= IDLE;
-            end
-        endcase
-    end
-end
-
-always @(*) begin
-    if (ST_AW_C4K == TRANS1) begin
-        s_axi_awid    = trans_awid   ;
-        s_axi_awaddr  = trans1_awaddr ;
-        s_axi_awlen   = trans1_awlen  ;
-        s_axi_awsize  = trans_awsize ;
-        s_axi_awburst = trans_awburst;
-        s_axi_awvalid = trans_awvalid;
-        m_axi_awready = 0;
-    end
-    else if (ST_AW_C4K == TRANS2) begin
-        s_axi_awid    = {(trans_awid[3:2] + 2'b1), trans_awid[1:0]};
-        s_axi_awaddr  = trans2_awaddr ;
-        s_axi_awlen   = trans2_awlen  ;
-        s_axi_awsize  = trans_awsize ;
-        s_axi_awburst = trans_awburst;
-        s_axi_awvalid = trans_awvalid;
-        m_axi_awready = 1;
-    end
-    else if(ST_AW_C4K == IDLE) begin
-        if(!aw_cross4k_flag && s_axi_awready) begin
-            s_axi_awid    = m_axi_awid   ;
-            s_axi_awaddr  = m_axi_awaddr ;
-            s_axi_awlen   = m_axi_awlen  ;
-            s_axi_awsize  = m_axi_awsize ;
-            s_axi_awburst = m_axi_awburst;
-            s_axi_awvalid = m_axi_awvalid;
-            m_axi_awready = 1;
-        end
-        else begin
-            s_axi_awid    = 0;
-            s_axi_awaddr  = 0;
-            s_axi_awlen   = 0;
-            s_axi_awsize  = 0;
-            s_axi_awburst = 0;
-            s_axi_awvalid = 0;
-            m_axi_awready = 0;
-        end
-    end
-end
+// These inputs are intentionally retained for interface compatibility.
+wire unused = clk ^ rst_n;
 
 endmodule

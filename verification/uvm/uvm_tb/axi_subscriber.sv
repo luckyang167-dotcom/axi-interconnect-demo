@@ -54,33 +54,33 @@ class axi_subscriber#(int WIDTH=32,SIZE=3) extends uvm_subscriber#(virtual axi_i
 
     M0_AWSIZE_write : coverpoint tx.M_AWSIZE[0]   iff(tx.M_AWVALID[0]==1) 
                    {
-                     bins awsize   = {3'b101};
+                     bins awsize   = {3'b010};
                   //   illegal_bins illegal_awsize ={0,1};
                    }
     M1_AWSIZE_write : coverpoint tx.M_AWSIZE[1]   iff(tx.M_AWVALID[1]==1) 
                    {
-                     bins awsize   = {3'b101};
+                     bins awsize   = {3'b010};
                 //     illegal_bins illegal_awsize ={0,1};
                    }
     M2_AWSIZE_write : coverpoint tx.M_AWSIZE[2]   iff(tx.M_AWVALID[2]==1)
                    {
-                     bins awsize   = {3'b101};
+                     bins awsize   = {3'b010};
                 //     illegal_bins illegal_awsize ={0,1};
                    }
 
     M0_ARSIZE_read  : coverpoint tx.M_ARSIZE[0]   iff(tx.M_ARVALID[0]==1) 
                    {
-                     bins arsize   = {3'b101};
+                     bins arsize   = {3'b010};
                   //   illegal_bins illegal_arsize ={0,1};
                    }
     M1_ARSIZE_read  : coverpoint tx.M_ARSIZE[1]   iff(tx.M_ARVALID[1] ==1) 
                    {
-                     bins arsize   = {3'b101};
+                     bins arsize   = {3'b010};
                   //   illegal_bins illegal_arsize ={0,1};
                    }
     M2_ARSIZE_read  : coverpoint tx.M_ARSIZE[2]   iff(tx.M_ARVALID[2] ==1) 
                    {
-                     bins arsize   = {3'b101};
+                     bins arsize   = {3'b010};
                   //   illegal_bins illegal_arsize ={0,1};
                    }
 
@@ -201,6 +201,5 @@ class axi_subscriber#(int WIDTH=32,SIZE=3) extends uvm_subscriber#(virtual axi_i
       end
 	endtask 
 endclass
-
 
 

@@ -199,11 +199,13 @@ endtask
 // endtask
 
 
-initial  begin
+`ifdef FSDB
+initial begin
     $fsdbDumpfile("cross_4k_if.fsdb");
     $fsdbDumpvars(0, cross_4k_tb, "+mda");
     $fsdbDumpMDA();
-end           
+end
+`endif
 
 initial begin
     wait(rst_n);
