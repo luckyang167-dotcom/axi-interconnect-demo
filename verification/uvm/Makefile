@@ -6,7 +6,7 @@ FILE = testname.f
 TEST_NAMES =`cat $(FILE)`
 
 VCS_FLAGS+= -R +v2k -debug_access+all \
-			-timescale=1ns/1ps  -fsdb +define+FSDB -l com.log
+			-timescale=1ns/1ps +define+FSDB -l com.log
 
 VCS_FLAGS+= -sverilog -ntb_opts uvm-1.2 -f flist -timescale=1ns/1ps -cm line+tgl+cond+branch+assert+fsm -assert -full64 -LDFLAGS '-Wl,--no-as-needed'
 

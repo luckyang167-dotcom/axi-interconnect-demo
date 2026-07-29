@@ -178,6 +178,7 @@ wire                       c4k_awready [0:2];
 //-------for r reorder-------
 wire [2:0] s_push_srid_rdy    ;
 wire [7:0] ar_sid_buffer [0:3];
+wire [3:0] ar_sid_valid;
 wire [2:0] r_order_grant      ;
 
 wire       m0_rsid_clr_rdy    ;
@@ -194,6 +195,7 @@ wire [2:0] fifo_r_mx_vld      ;
 //-------for w reorder-------
 wire [2:0] s_push_swid_rdy    ;
 wire [7:0] aw_sid_buffer [0:3];
+wire [3:0] aw_sid_valid;
 wire [2:0] w_order_grant      ;
 
 wire       s0_wsid_clr_rdy    ;
@@ -708,17 +710,18 @@ sid_buffer u_ar_sid_buffer(
 //------Clean buffer and ajust position--------
 .last_0          (M_RLAST [0]       ),     //input            
 .sid_0           (M_RSID  [0]       ),     //input [7:0]      
-.sid_0_vld       (M_RVALID[0]       ),     //input            
+.sid_0_vld       (M_RVALID[0] & M_RREADY[0]), // retire on handshake
 .sid_0_clr_rdy   (m0_rsid_clr_rdy   ),     //output           
 .last_1          (M_RLAST [1]       ),     //input            
 .sid_1           (M_RSID  [1]       ),     //input [7:0]      
-.sid_1_vld       (M_RVALID[1]       ),     //input            
+.sid_1_vld       (M_RVALID[1] & M_RREADY[1]),
 .sid_1_clr_rdy   (m1_rsid_clr_rdy   ),     //output           
 .last_2          (M_RLAST [2]       ),     //input            
 .sid_2           (M_RSID  [2]       ),     //input [7:0]      
-.sid_2_vld       (M_RVALID[2]       ),     //input            
+.sid_2_vld       (M_RVALID[2] & M_RREADY[2]),
 .sid_2_clr_rdy   (m2_rsid_clr_rdy   ),     //output           
-.sid_buffer      (ar_sid_buffer     )      //output reg [7:0] [0:3]
+.sid_buffer      (ar_sid_buffer     ),
+.sid_valid       (ar_sid_valid      )
 );
 
 reorder ar_reorder(
@@ -732,6 +735,7 @@ reorder ar_reorder(
 .sid_2          (S_RID[2]      ),    //input [7:0]      
 .sid_2_vld      (S_RVALID[2]   ),    //input            
 .rob_buffer     (ar_sid_buffer ),    //input [7:0] [0:3]
+.rob_valid      (ar_sid_valid  ),
 .order_grant    (r_order_grant   )     //output reg [2:0]   
 );
 //}} ******* READ TRANSACTION REORDER *********
@@ -759,17 +763,18 @@ sid_buffer u_aw_sid_buffer(
 //------Clean buffer and ajust position--------
 .last_0          (S_WLAST [0]       ),     //input            
 .sid_0           (S_WID  [0]        ),     //input [7:0]      
-.sid_0_vld       (S_WVALID[0]       ),     //input            
+.sid_0_vld       (S_WVALID[0] & S_WREADY[0]),
 .sid_0_clr_rdy   (s0_wsid_clr_rdy   ),     //output           
 .last_1          (S_WLAST [1]       ),     //input            
 .sid_1           (S_WID  [1]        ),     //input [7:0]      
-.sid_1_vld       (S_WVALID[1]       ),     //input            
+.sid_1_vld       (S_WVALID[1] & S_WREADY[1]),
 .sid_1_clr_rdy   (s1_wsid_clr_rdy   ),     //output           
 .last_2          (S_WLAST [2]       ),     //input            
 .sid_2           (S_WID  [2]        ),     //input [7:0]      
-.sid_2_vld       (S_WVALID[2]       ),     //input            
+.sid_2_vld       (S_WVALID[2] & S_WREADY[2]),
 .sid_2_clr_rdy   (s2_wsid_clr_rdy   ),     //output           
-.sid_buffer      (aw_sid_buffer     )      //output reg [7:0] [0:3]
+.sid_buffer      (aw_sid_buffer     ),
+.sid_valid       (aw_sid_valid      )
 );
 
 reorder aw_reorder(
@@ -783,14 +788,17 @@ reorder aw_reorder(
 .sid_2       ({M_WID[2][3:2], 2'b11, M_WID[2]}),    //input [7:0]      
 .sid_2_vld   (M_WVALID[2]                     ),    //input            
 .rob_buffer  (aw_sid_buffer                   ),    //input [7:0] [0:3]
+.rob_valid   (aw_sid_valid                    ),
 .order_grant (w_order_grant                   )     //output reg [2:0]   
 );
 //}} ******* WRITE TRANSACTION REORDER *********
 
 `ifdef APB_CFG
 wire [31:0] aw_count, ar_count;
-assign aw_count = |aw_sid_buffer[0] + |aw_sid_buffer[1] + |aw_sid_buffer[2] + |aw_sid_buffer[3];
-assign ar_count = |ar_sid_buffer[0] + |ar_sid_buffer[1] + |ar_sid_buffer[2] + |ar_sid_buffer[3];
+assign aw_count = {31'b0, aw_sid_valid[0]} + {31'b0, aw_sid_valid[1]} +
+                  {31'b0, aw_sid_valid[2]} + {31'b0, aw_sid_valid[3]};
+assign ar_count = {31'b0, ar_sid_valid[0]} + {31'b0, ar_sid_valid[1]} +
+                  {31'b0, ar_sid_valid[2]} + {31'b0, ar_sid_valid[3]};
 apb_regs_cfg u_apb_cfg(
       .clk                  (AXI_CLK )
     , .rst_n                (AXI_RSTn)

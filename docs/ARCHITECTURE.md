@@ -6,7 +6,7 @@ The reference design is a 3-master × 3-slave AXI interconnect with 32-bit addre
 
 ```mermaid
 flowchart LR
-    M[3 AXI Masters] --> K[4-KB Split]
+    M[3 AXI Masters] --> K[4-KB Protocol Guard]
     K --> FI[Input FIFOs]
     FI --> X[3×3 Crossbar]
     X --> FO[Output FIFOs]
@@ -25,7 +25,7 @@ flowchart LR
 - `axi_m2s_m3`: one instance per slave; decodes and arbitrates `AW`, `W`, and `AR` requests from three masters.
 - `axi_s2m_s3`: one instance per master; merges `B` and `R` responses from three slaves.
 - `axi_arbiter_*`: channel grant state machines using round-robin or fixed priority.
-- `sid_buffer` and `reorder`: record outstanding IDs and constrain response acceptance to the expected transaction order.
+- `sid_buffer` and `reorder`: record outstanding composite IDs with independent valid bits and admit only responses for live transactions.
 - `axi_default_slave`: terminates illegal transactions with an AXI error response.
 - `axi_fifo_sync`: four-entry elastic buffering around each request and response path.
 
@@ -44,7 +44,7 @@ The internal 8-bit SID combines route metadata, a two-bit master identifier, and
 
 Read requests travel through `cross_4k_if`, an `AR` input FIFO, slave address decoding, arbitration, and an `AR` output FIFO. Read data returns through an `R` FIFO, response selection, ordering checks, and a master-side `R` FIFO.
 
-Writes use separate `AW` and `W` paths. The SID buffer associates write data with accepted addresses, while `B` responses are routed back using the composite ID. Bursts crossing a 4-KB boundary have their address phase split before entering the crossbar.
+Writes use separate `AW` and `W` paths. The SID buffer associates write data with accepted addresses, while `B` responses are routed back using the composite ID. A request whose calculated last byte crosses a 4-KB boundary is redirected to the default-slave address and completed with `DECERR`; it is not partially split at the address channel.
 
 ## 5. APB Register Map
 
@@ -60,7 +60,6 @@ Writes use separate `AW` and `W` paths. The SID buffer associates write data wit
 
 ## 6. Verification and Implementation
 
-Directed tests provide fast smoke and block-level checks. The UVM environment adds constrained sequences, agents, monitors, assertions, a scoreboard, subscribers, and coverage for burst, arbitration, outstanding, interleaving, and out-of-order cases.
+The portable self-check provides executable checks for arbitration, 4-KB guarding, SID tracking/reordering, APB configuration, and integration compilation. Directed VCS tests provide waveform-oriented smoke checks. The legacy UVM tree preserves the original constrained sequences, agents, monitors, assertions, subscriber, scoreboard scaffold, and historical RTL snapshot for reference.
 
 The backend scripts form a staged Nangate45 flow: Yosys synthesis → floorplan/PDN → global and detailed placement → CTS → global and detailed routing → fill, extraction, reporting, GDS, DRC, and LVS. PDK binaries and generated results are excluded from this public-oriented source tree.
-

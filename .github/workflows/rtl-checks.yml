@@ -1,0 +1,22 @@
+name: RTL checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Install open-source simulators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog verilator
+      - name: Run self-check, integration smoke test, and lint
+        run: make check

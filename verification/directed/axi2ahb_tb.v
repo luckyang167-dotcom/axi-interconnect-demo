@@ -182,11 +182,13 @@ end
 
     always #(PERIOD/2) clk = ~clk;
 
-    initial  begin
+`ifdef FSDB
+    initial begin
         $fsdbDumpfile("axi2ahb_bridge.fsdb");
         $fsdbDumpvars(0, axi2ahb_bridge_tb, "+mda");
         $fsdbDumpMDA();
     end
+`endif
 
     initial begin
         axi_arid    = 0;
@@ -260,5 +262,4 @@ axi2ahb_bridge u_axi2ahb(
     .ahb_hresp                      (ahb_hresp             )
 );
 
-endmodule                                                  
-                                                 
+endmodule

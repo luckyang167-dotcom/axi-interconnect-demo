@@ -22,10 +22,11 @@ A configurable AXI interconnect developed for the CICC digital IC design challen
 - Five independent AXI channels: `AW`, `W`, `B`, `AR`, and `R`.
 - 3×3 crossbar with selectable round-robin or fixed-priority arbitration.
 - Four-entry synchronous FIFOs on request and response paths.
-- Composite internal IDs for master/slave routing and response ordering.
+- Valid-qualified four-entry SID tracking, including legal transaction ID zero.
+- Composite internal IDs for master/slave routing and response eligibility.
 - Default-slave error responses for unmapped or disabled address regions.
 - APB registers for status, transaction count, arbitration mode, and slave enable control.
-- Directed VCS tests, a UVM 1.2 environment, assertions, scoreboarding, and functional coverage.
+- Portable Icarus/Verilator self-checks, directed VCS tests, and a legacy UVM 1.2 environment.
 - Nangate45/FreePDK45 synthesis and physical implementation scripts.
 
 ## Repository Layout
@@ -36,9 +37,10 @@ rtl/
   bridges/axi2ahb/      Optional AXI-to-AHB bridge
 verification/
   directed/             VCS testbench and focused block tests
+  selfcheck/            Portable, self-checking core regression
   uvm/                  UVM environment and verification RTL snapshot
 generators/
-  axi/                  M-master/N-slave C generator
+  axi/                  Legacy experimental C generator (not the release path)
   apb/                  Spreadsheet-driven APB register generator
 backend/
   constraints/          Timing and flow configuration
@@ -52,7 +54,7 @@ demo/                   Interactive static project demo
 The top-level data path is:
 
 ```text
-AXI Masters → 4-KB handling → input FIFOs → crossbar
+AXI Masters → 4-KB protocol guard → input FIFOs → crossbar
             → output FIFOs → AXI Slaves
 
 AXI Slaves  → response FIFOs → SID/reorder control → AXI Masters
@@ -66,9 +68,9 @@ The default 4-KB address regions are `0x1000–0x1FFF`, `0x2000–0x2FFF`, and `
   <img src="demo/assets/data-flow.png" alt="Detailed AXI interconnect transaction data flow" width="100%">
 </p>
 
-The top level places 4-KB boundary processing and four-entry elastic FIFOs around the crossbar, while the SID buffer and reorder logic control outstanding and out-of-order transactions.
+The top level places a 4-KB protocol guard and four-entry elastic FIFOs around the crossbar, while valid-qualified SID tracking controls outstanding and out-of-order responses.
 
-顶层在 Crossbar 两侧布置 4-KB 边界处理和四深度弹性 FIFO，并通过 SID Buffer 与 Reorder 逻辑管理 Outstanding 和乱序事务。
+顶层在 Crossbar 前设置 4-KB 协议保护，并在请求和响应路径布置四深度弹性 FIFO，通过带有效位的 SID 跟踪管理 Outstanding 与乱序响应。
 
 ### Exceptional Transactions / 异常事务处理
 
@@ -76,21 +78,23 @@ The top level places 4-KB boundary processing and four-entry elastic FIFOs aroun
   <img src="demo/assets/exception-handling.png" alt="4-KB crossing and illegal address handling" width="100%">
 </p>
 
-Bursts crossing a 4-KB boundary are split before routing, while unmapped or disabled regions are terminated by the internal default slave with an AXI error response.
+AXI managers are not permitted to issue bursts that cross a 4-KB boundary. The guard calculates the last byte using `AxLEN`, `AxSIZE`, and `AxBURST`; a crossing request is redirected to the unmapped error address and completed by the default slave with `DECERR`. This deliberately avoids the incorrect partial transformation of splitting only `AW`/`AR` without also transforming `W`, `R`, and `B`.
 
-跨越 4-KB 边界的 Burst 会在路由前被拆分；未映射地址或被关闭的地址窗口由内部 Default Slave 返回 AXI 错误响应。
+AXI Master 不允许发出跨越 4-KB 边界的 Burst。保护逻辑根据 `AxLEN`、`AxSIZE` 和 `AxBURST` 计算最后一个字节地址；跨界请求会被重定向到未映射错误地址，并由 Default Slave 返回 `DECERR`。这样避免了只拆分 `AW`/`AR` 却没有同步转换 `W`、`R` 和 `B` 的错误局部实现。
 
 ## Build and Simulation
 
 The simulation flows require Synopsys VCS and Verdi.
 
 ```bash
+make check                  # Portable self-check + directed run + lint
+make selfcheck              # Focused core self-check with Icarus Verilog
 make compile                # Compile directed RTL testbench
 make simulate               # Run the compiled simulation
 make wave                   # Open the FSDB waveform
 make uvm-compile            # Compile the UVM 1.2 environment
 make uvm-run                # Run axi_smoke_test
-make generator              # Build and run the 3×4 generator example
+make generator              # Run the legacy generator demo (not release-qualified)
 ```
 
 Open the [live interactive demo](https://luckyang167-dotcom.github.io/axi-interconnect-demo/), or run it locally with:
@@ -102,7 +106,9 @@ make demo
 
 ## Verification
 
-The UVM suite covers smoke traffic, INCR bursts, arbitration contention, maximum outstanding depth, interleaving, out-of-order responses, illegal addresses, and cross-slave traffic. The presentation reports **97.72% code coverage** and **97.59% functional coverage** for the completed regression.
+`make check` is the reproducible public regression. It verifies handshake-qualified round-robin advancement, fixed priority, size-aware 4-KB rejection, SID-zero tracking, full/retire/refill behavior, out-of-order response eligibility, APB access-phase writes, and live register readback. It also compiles and runs the integration bench and lints the complete directed RTL file list.
+
+The retained UVM suite contains scenarios for smoke traffic, bursts, arbitration, outstanding depth, interleaving, out-of-order responses, illegal addresses, and cross-slave traffic. It is a legacy environment with a matching historical RTL snapshot; the portable self-check is the authoritative regression for `rtl/core` in this public tree.
 
 ![UVM verification architecture](demo/assets/uvm-architecture.png)
 
@@ -112,9 +118,9 @@ The UVM suite covers smoke traffic, INCR bursts, arbitration contention, maximum
   <img src="demo/assets/coverage-results.png" alt="UVM code and functional coverage results" width="100%">
 </p>
 
-The reported regression reaches **97.72% code coverage** and **97.59% functional coverage**, covering arbitration, bursts, outstanding depth, interleaving, out-of-order responses, and protocol assertions.
+The historical project presentation reports **97.72% code coverage** and **97.59% functional coverage**. Raw VCS/URG databases are not included, so these figures are presentation evidence rather than a result reproduced by the public regression.
 
-汇报中的回归结果达到 **97.72% 代码覆盖率**和 **97.59% 功能覆盖率**，覆盖仲裁、Burst、Outstanding 深度、交织、乱序响应和协议断言。
+历史项目汇报给出 **97.72% 代码覆盖率**和 **97.59% 功能覆盖率**。由于仓库未包含原始 VCS/URG 数据库，这些数字属于汇报证据，而不是公开回归当前可复现的结果。
 
 ## Physical Implementation
 
@@ -136,4 +142,4 @@ The backend flow targets the open **Nangate45/FreePDK45** educational platform a
 
 ## Notes
 
-Generated simulator databases, waveforms, logs, full PDK data, and prior physical results are intentionally excluded. The UVM directory retains its matching RTL snapshot because that environment uses legacy generated module names. No open-source license has been selected; review ownership and licensing before redistribution or reuse.
+Generated simulator databases, waveforms, logs, full PDK data, and prior physical results are intentionally excluded. The UVM directory retains its matching RTL snapshot because that environment uses legacy generated module names. The original partial 4-KB address splitter was replaced by a protocol guard because a transparent splitter must transform all five affected AXI channels and coalesce responses. No open-source license has been selected; review ownership and licensing before redistribution or reuse.
